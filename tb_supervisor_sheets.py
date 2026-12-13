@@ -13,6 +13,7 @@ import io
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
 import os
 import sys
+import time
 import smtplib
 from email.mime.text import MIMEText
 from datetime import datetime, timedelta
@@ -470,7 +471,7 @@ def format_whatsapp_message(m):
     )
 
 
-def send_report_email(subject, body):
+def send_report_email(subject, body, max_attempts=3):
     if not GMAIL_ADDRESS or not GMAIL_APP_PASSWORD:
         print("  WARNING: GMAIL_ADDRESS/GMAIL_APP_PASSWORD not set - skipping email")
         return
@@ -478,10 +479,23 @@ def send_report_email(subject, body):
     msg["Subject"] = subject
     msg["From"] = GMAIL_ADDRESS
     msg["To"] = GMAIL_ADDRESS
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
-        server.login(GMAIL_ADDRESS, GMAIL_APP_PASSWORD)
-        server.send_message(msg)
-    print("  OK Report emailed")
+
+    last_error = None
+    for attempt in range(1, max_attempts + 1):
+        try:
+            with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as server:
+                server.login(GMAIL_ADDRESS, GMAIL_APP_PASSWORD)
+                server.send_message(msg)
+            print("  OK Report emailed")
+            return
+        except (smtplib.SMTPException, OSError) as e:
+            last_error = e
+            print(f"  WARNING: email send attempt {attempt}/{max_attempts} failed: {e}")
+            if attempt < max_attempts:
+                time.sleep(10 * attempt)
+
+    print(f"  ERROR: could not send report email after {max_attempts} attempts: {last_error}")
+    print("  (sync and report computation above still succeeded)")
 
 
 def main():
